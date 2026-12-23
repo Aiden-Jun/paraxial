@@ -17,6 +17,7 @@ ALIASES = {
 }
 SECTIONS = {"PPLX", "PPLH", "PPLQ", "PPLW"}  # parts of cities, and abandoned places
 ALTERNATE_NAMES_FROM = 15000  # population; keeps memory use down
+BIG_CITY, BIG_CITY_KM = 1_000_000, 10
 
 
 class Gazetteer:
@@ -64,8 +65,16 @@ class Gazetteer:
         here = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
         return int(np.argmax(self.xyz @ here))
 
-    def nearest(self, lat: float, lon: float) -> Place:
+    def _big_city(self, lat: float, lon: float) -> int:
+        """The nearest place, or the million-plus city it is part of."""
         i = self._nearest(lat, lon)
+        around = np.nonzero(self.xyz @ self.xyz[i] > np.cos(BIG_CITY_KM / 6371))[0]
+        big = [int(j) for j in around if self.population[j] >= BIG_CITY
+               and self.where[j][0] == self.where[i][0]]
+        return max(big, key=lambda j: self.population[j], default=i)
+
+    def nearest(self, lat: float, lon: float) -> Place:
+        i = self._big_city(lat, lon)
         code, region = self.where[i]
         return Place(city=self.names[i], region=self.regions.get(region),
                      country=self.countries.get(code, (None,))[0], country_code=code)

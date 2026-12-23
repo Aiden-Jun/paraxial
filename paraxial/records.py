@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 Level = Literal["street", "city", "region", "country", "unknown"]
 Trust = Literal["none", "consistent", "conflicts", "cant_tell"]
@@ -70,6 +70,8 @@ class Evidence(BaseModel):
     kind: str
     value: float | None  # -1 to 1; None means unknown
     note: str
+    lat: float | None = None  # where the matching shop or street is
+    lon: float | None = None
 
 
 class Ranked(BaseModel):
@@ -88,6 +90,12 @@ class Answer(BaseModel):
     confidence: float = 0.0
     calibrated: bool = False
     ranked: list[Ranked] = []
+
+    @computed_field
+    @property
+    def strength(self) -> Literal["strong", "moderate", "weak"]:
+        """Words, because an uncalibrated score is not a chance of being right."""
+        return "strong" if self.confidence >= 0.75 else "moderate" if self.confidence >= 0.5 else "weak"
 
 
 class Result(BaseModel):

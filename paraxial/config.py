@@ -11,7 +11,6 @@ class Settings(BaseModel):
 
     vision_model: str
     decision_model: str
-    ocr_framework: str = "vision"
     offline: bool = False
     overpass_url: str
     tile_url: str

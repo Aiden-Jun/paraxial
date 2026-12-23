@@ -22,6 +22,7 @@ def gaz(tmp_path):
         row(3, "Jiufen", "", 25.1097, 121.8452, "PPL", "TW", "04", 900, "Asia/Taipei"),
         row(4, "Taipei", "台北,臺北", 25.04776, 121.53185, "PPLC", "TW", "03", 7871900, "Asia/Taipei"),
         row(5, "Xinyi", "", 25.1080, 121.8440, "PPLX", "TW", "03", 90000, "Asia/Taipei"),
+        row(6, "Belleville", "", 48.87, 2.38, "PPL", "FR", "11", 9000, "Europe/Paris"),
     ]))
     (tmp_path / "admin1CodesASCII.txt").write_text(
         "US.TX\tTexas\tTexas\t1\nTW.04\tNew Taipei\tNew Taipei\t2\nTW.03\tTaipei City\tTaipei City\t3\nFR.11\tÎle-de-France\tIle-de-France\t4")
@@ -52,3 +53,7 @@ def test_country_facts(gaz):
     assert "zh" in gaz.languages("TW") and gaz.languages("ZZ") == set()
     assert gaz.drives_left("GB") and not gaz.drives_left("TW")
     assert gaz.timezone(25.1, 121.8) == "Asia/Taipei"
+
+
+def test_districts_take_the_big_city_name(gaz):
+    assert gaz.nearest(48.871, 2.381).city == "Paris"

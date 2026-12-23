@@ -1,7 +1,5 @@
 vision_model = "qwen3.5:4b"
 decision_model = "d3.1-nano"
-# "vision" reports a confidence per line. "livetext" always reports 1.0.
-ocr_framework = "vision"
 # true turns off every network call, including map tiles.
 offline = false
 overpass_url = "https://overpass-api.de/api/interpreter"

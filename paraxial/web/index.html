@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>paraxial</title>
+  <link rel="icon" type="image/svg+xml" href="/logos/logo.svg">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><img src="/logos/logo.svg" alt=""><span>paraxial</span></a>
+    <label class="switch"><input type="checkbox" id="offline"> Offline, no map</label>
+  </header>
+
+  <main>
+    <section id="setup" class="notice" hidden>
+      <strong id="setup-title"></strong>
+      <p id="setup-text"></p>
+      <pre id="setup-commands" hidden></pre>
+    </section>
+
+    <label id="drop" class="drop">
+      <input type="file" id="file" accept="image/*,.heic,.heif">
+      <strong>Choose a photo or drop it here</strong>
+      <span>JPG, PNG, WebP or HEIC, up to 40 MB. The photo stays on this Mac.</span>
+    </label>
+    <p id="error" class="notice" role="alert" hidden></p>
+
+    <div id="work" hidden>
+      <div class="pair">
+        <img id="photo" alt="Your photo">
+        <div id="map-box">
+          <div id="map"></div>
+          <p id="map-note">The map appears when a location is found.</p>
+        </div>
+      </div>
+
+      <section id="answer" aria-live="polite" hidden>
+        <h1 id="place"></h1>
+        <p id="precision"></p>
+        <dl>
+          <div><dt>From the image alone</dt><dd id="visual"></dd></div>
+          <div><dt>Location in the metadata</dt><dd id="metadata"></dd></div>
+        </dl>
+        <p id="gaps" class="quiet" hidden></p>
+      </section>
+
+      <section id="details" hidden>
+        <h2>Possible places</h2>
+        <div id="places" role="group" aria-label="Possible places"></div>
+        <div class="pair text">
+          <div><h3>Evidence for</h3><ul id="for"></ul></div>
+          <div><h3>Evidence against</h3><ul id="against"></ul></div>
+        </div>
+        <details><summary>Couldn't be checked</summary><ul id="unknown"></ul></details>
+      </section>
+
+      <section>
+        <h2>Steps</h2>
+        <ol id="steps"></ol>
+      </section>
+      <button id="again" type="button" hidden>Try another photo</button>
+    </div>
+  </main>
+
+  <footer>Place names: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).
+    Map data: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</footer>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
