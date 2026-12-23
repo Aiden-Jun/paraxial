@@ -1,0 +1,38 @@
+Check photo metadata
+    - Obvious step
+    - If found, take note, but don't take it as the final answer
+    - Keep the time and location
+Landmark recognition (If identifiable)
+    - If a landmark is seen (Could be a government building or anything popular)
+    - If nothing is significant, skip
+    - Save landmarks
+Business and store recognition
+    - Find all businesses and stores in the photos
+Architecture recognition
+    - Identify architecture style
+    - Note it
+Text detection
+    - Extract all text
+    - Detect language with a separate program
+    - Save the language
+Weather and time analysis
+    - If there is metadata, compare the weather in the photo with the metadata
+    - Analyze the time of the photo and compare with the metadata
+    - Finally, a metadata accuracy score is calculated
+
+Generate 5-10 candidates based on previous steps through a loop system (Street accuracy if the setting is urban, city accuracy if the setting is not)
+Loop through all candidate locations
+    - If street level: Within a 2 km radius, fetch
+        - Nearby street-names
+        - Nearby business names
+        - Nearby churches types (None, Church, Mosque, Temple, Synagogue)
+    - If city level:
+        - Get the language used in the city
+        - Compare with the previous extracted language (If exists)
+        - Look for the previously found business names in the city
+        - If one business name is not found, skip
+        - If all are found, save the city
+Final decision:
+    - If the previous loop removed all cities, let a model look at all of their stats and matches and decide one
+    - This is done by the model outputs a summary justification on if the justification is good or not for each candidate, and another model looks at all the different summaries and decides which one is the best
+    Finally, put the best candidate at number 1, and put the rest at number 2, in no particular order# xlens

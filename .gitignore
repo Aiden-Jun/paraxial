@@ -1,0 +1,8 @@
+.venv/
+.venv-new/
+__pycache__/
+.DS_Store
+.idea/
+data/
+.superpowers/
+.pytest_cache/

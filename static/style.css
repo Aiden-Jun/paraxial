@@ -1,0 +1,171 @@
+body {
+    background-color: #f4f4f4;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 60px;
+}
+
+.logo {
+    width: 40px;
+}
+
+.brand-text {
+    font-family: 'Times New Roman MT Condensed', 'Times New Roman', Times, serif;
+    font-stretch: condensed;
+    font-size: 2rem;
+    font-weight: 700;
+    color: #000;
+    line-height: 1;
+}
+
+.upload-box {
+    width: 640px;
+    height: 300px;
+    border: 2px dashed #ccc;
+    border-radius: 12px;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.upload-box:hover {
+    border-color: #000;
+    background-color: #fafafa;
+}
+
+#upload-container.has-preview {
+    width: min(640px, 100%);
+}
+
+#upload-container.has-preview #upload-box {
+    display: none !important;
+}
+
+.preview-wrapper[hidden] {
+    display: none !important;
+}
+
+.preview-wrapper {
+    width: 640px;
+    max-width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.preview-image {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.upload-input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.step-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    padding: 16px;
+    width: 100%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.step-icon {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+}
+
+.spinner {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #e0e0e0;
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.check {
+    font-size: 22px;
+    font-weight: bold;
+    color: #000;
+    line-height: 1;
+}
+
+.step-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.step-label {
+    font-weight: 600;
+    font-size: 1rem;
+    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.timer {
+    font-weight: 400;
+    font-size: 0.75rem;
+    color: #6c757d;
+}
+
+.step-msg {
+    font-size: 0.85rem;
+    color: #6c757d;
+}
+
+.step-detail {
+    font-size: 0.8rem;
+    color: #495057;
+    margin-top: 6px;
+    line-height: 1.5;
+}
+
+.candidate-card {
+    background: #f8f9fa;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+}
+
+.candidate-num {
+    font-weight: 700;
+    font-size: 0.85rem;
+    margin-bottom: 4px;
+    color: #000;
+}
+
+.tag {
+    display: inline-block;
+    background: #e9ecef;
+    color: #212529;
+    padding: 2px 10px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    margin: 3px;
+}

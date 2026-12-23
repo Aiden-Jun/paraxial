@@ -1,0 +1,5 @@
+{
+  "model": "qwen3.5:2b",
+  "think": false,
+  "context": 8192
+}
