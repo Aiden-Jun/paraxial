@@ -10,6 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-paraxial-redesign-design.md`
 
+## Changes after approval (override the tasks below)
+
+- Task 4: only the gazetteer is built. Dataset, runner and baselines are dropped.
+- Task 11: dropped, except the README. Old files stay until the user has tested.
+- Nominatim (`Osm.search`, `source.search`) is dropped everywhere. Overpass stays.
+- No step runs `test_images/` or any real photo. Tests use generated images; live runs,
+  by-eye checks and browser runs on photos are left to the user.
+- Time zones come from GeoNames, so `timezonefinder` is not needed.
+
 ## Global Constraints
 
 - Models: `qwen3.5:4b` (vision), `d3.1-nano` (decisions, `/v1/systemone`), GeoCLIP. Names come only from `config.toml`.

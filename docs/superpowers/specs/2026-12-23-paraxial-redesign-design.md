@@ -2,6 +2,15 @@
 
 Status: approved 2026-12-23. Nothing is built and no models are downloaded.
 
+## Changes after approval (2026-12-23, override the sections below)
+
+- **You do the testing.** No test photo set, benchmark, tuning, ablation or decision-model
+  comparison. Weights stay hand-set and confidence stays labelled "uncalibrated".
+- **No Nominatim.** Place names are located offline with GeoNames. Signs are checked
+  against OpenStreetMap only around candidates, through Overpass. A shop name can
+  confirm or rank a candidate but cannot propose one by itself.
+- Automated checks use made-up inputs only.
+
 ## Intent
 
 Drop in a photo, get where it was taken, using models that run on this Mac

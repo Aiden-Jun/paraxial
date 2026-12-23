@@ -1,0 +1,29 @@
+vision_model = "qwen3.5:4b"
+decision_model = "d3.1-nano"
+# "vision" reports a confidence per line. "livetext" always reports 1.0.
+ocr_framework = "vision"
+# true turns off every network call, including map tiles.
+offline = false
+overpass_url = "https://overpass-api.de/api/interpreter"
+tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+data_dir = "data"
+
+# Hand-set. How much each source or kind of evidence moves a candidate's score.
+[weights]
+"source.geoclip" = 2.0
+"source.qwen" = 1.0
+"source.metadata" = 1.5
+business = 3.0
+street = 2.5
+landmark = 2.5
+language = 1.0
+driving = 1.5
+sun = 0.5
+scene = 0.7
+
+# Combined share the agreeing candidates need before that level is claimed.
+[thresholds]
+street = 0.6
+city = 0.6
+region = 0.6
+country = 0.5

@@ -1,0 +1,100 @@
+"""Offline place names, from GeoNames (CC BY 4.0)."""
+
+from pathlib import Path
+
+import numpy as np
+
+from ..records import Place
+
+LEFT = set("""AG AI AU BB BD BM BN BS BT BW CC CK CX CY DM FJ FK GB GD GG GY HK ID IE IM IN JE JM
+JP KE KI KN KY LC LK LS MO MS MT MU MV MW MY MZ NA NF NP NR NU NZ PG PK PN SB SC SG SH SR SZ TC TH
+TK TL TO TT TV TZ UG VC VG VI WS ZA ZM ZW""".split())
+ALIASES = {
+    "usa": "US", "us": "US", "united states of america": "US", "america": "US", "uk": "GB",
+    "great britain": "GB", "england": "GB", "scotland": "GB", "wales": "GB",
+    "northern ireland": "GB", "uae": "AE", "czech republic": "CZ", "turkey": "TR",
+    "holland": "NL", "korea": "KR", "republic of korea": "KR", "burma": "MM",
+}
+SECTIONS = {"PPLX", "PPLH", "PPLQ", "PPLW"}  # parts of cities, and abandoned places
+ALTERNATE_NAMES_FROM = 15000  # population; keeps memory use down
+
+
+class Gazetteer:
+    def __init__(self, folder: Path):
+        self.countries: dict[str, tuple[str, str, set[str]]] = {}
+        self.codes = dict(ALIASES)
+        for line in (folder / "countryInfo.txt").read_text("utf-8").splitlines():
+            if line and not line.startswith("#"):
+                f = line.split("\t")
+                languages = {c.split("-")[0] for c in f[15].split(",") if c}
+                self.countries[f[0]] = (f[4], f[5], languages)
+                self.codes[f[4].casefold()] = f[0]
+                self.codes[f[0].casefold()] = f[0]
+        self.regions, self.region_keys = {}, {}
+        for line in (folder / "admin1CodesASCII.txt").read_text("utf-8").splitlines():
+            key, name, ascii_name, _ = line.split("\t")
+            self.regions[key] = name
+            for n in (name, ascii_name):
+                self.region_keys.setdefault(n.casefold(), set()).add(key)
+        self.names, self.where, self.population, self.zones = [], [], [], []
+        self.by_name: dict[str, list[int]] = {}
+        coordinates = []
+        with (folder / "cities500.txt").open(encoding="utf-8") as rows:
+            for line in rows:
+                f = line.rstrip("\n").split("\t")
+                if f[7] in SECTIONS:
+                    continue
+                i, population = len(self.names), int(f[14] or 0)
+                self.names.append(f[1])
+                self.where.append((f[8], f"{f[8]}.{f[10]}"))
+                self.population.append(population)
+                self.zones.append(f[17])
+                coordinates.append((float(f[4]), float(f[5])))
+                keys = {f[1].casefold(), f[2].casefold()}
+                if population >= ALTERNATE_NAMES_FROM:
+                    keys |= {a.casefold() for a in f[3].split(",") if a}
+                for key in keys:
+                    self.by_name.setdefault(key, []).append(i)
+        self.coordinates = np.array(coordinates)
+        la, lo = np.radians(self.coordinates).T
+        self.xyz = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], 1)
+
+    def _nearest(self, lat: float, lon: float) -> int:
+        la, lo = np.radians([lat, lon])
+        here = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
+        return int(np.argmax(self.xyz @ here))
+
+    def nearest(self, lat: float, lon: float) -> Place:
+        i = self._nearest(lat, lon)
+        code, region = self.where[i]
+        return Place(city=self.names[i], region=self.regions.get(region),
+                     country=self.countries.get(code, (None,))[0], country_code=code)
+
+    def timezone(self, lat: float, lon: float) -> str:
+        return self.zones[self._nearest(lat, lon)]
+
+    def find(self, city: str | None, region: str | None,
+             country: str | None) -> tuple[float, float] | None:
+        """Best match, falling back from city to region to capital."""
+        code = self.codes.get((country or "").strip().casefold())
+        regions = self.region_keys.get((region or "").strip().casefold(), set())
+        if code:
+            regions = {r for r in regions if r.startswith(f"{code}.")}
+        matches = [i for i in self.by_name.get((city or "").strip().casefold(), [])
+                   if not code or self.where[i][0] == code]
+        matches = [i for i in matches if self.where[i][1] in regions] or matches
+        if not matches and regions:
+            matches = [i for i, w in enumerate(self.where) if w[1] in regions]
+        if not matches and code:
+            capital = self.countries[code][1].casefold()
+            matches = [i for i in self.by_name.get(capital, []) if self.where[i][0] == code]
+        if not matches:
+            return None
+        lat, lon = self.coordinates[max(matches, key=lambda i: self.population[i])]
+        return float(lat), float(lon)
+
+    def languages(self, country_code: str | None) -> set[str]:
+        return self.countries.get(country_code or "", ("", "", set()))[2]
+
+    def drives_left(self, country_code: str) -> bool:
+        return country_code in LEFT
