@@ -10,12 +10,12 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from .clues.metadata import open_photo
-from .clues.scene import describe
+from .clues.scene import describe, locate
 from .clues.text import read_text
 from .config import Settings
 from .decide import decide, metadata_trust, tie_break
 from .propose import propose
-from .records import Clues, Result
+from .records import Clues, Result, SceneItem, TextLine
 from .triage import triage
 from .verify import verify
 
@@ -28,6 +28,8 @@ class Event(BaseModel):
     status: Literal["started", "done", "failed"]
     seconds: float | None = None
     summary: str = ""
+    lines: list[TextLine] = []  # signs and where they are, sent once they are read
+    items: list[SceneItem] = []  # other clues, sent once they are located
 
 
 @dataclass
@@ -64,7 +66,9 @@ def run(path: Path, services: Services, on_event: Callable[[Event], None] = lamb
             summary = say(value)
             if len(failed) > before:
                 summary += f". Unavailable: {', '.join(failed[before:])}"
-            on_event(Event(step=name, status="done", seconds=time.monotonic() - start, summary=summary))
+            on_event(Event(step=name, status="done", seconds=time.monotonic() - start, summary=summary,
+                           lines=value if name == "text" else [],
+                           items=value if name == "locate" else []))
             return value
         except Exception as error:
             log.exception("%s failed", name)
@@ -82,6 +86,9 @@ def run(path: Path, services: Services, on_event: Callable[[Event], None] = lamb
 
     clues.lines = step("text", lambda: s.read_text(image), lambda v: f"{len(v)} lines of text", [])
     clues.items = step("scene", lambda: describe(image, s.vision), lambda v: f"{len(v)} details", [])
+
+    clues.items = step("locate", lambda: locate(image, clues.items, s.vision),
+                       lambda v: f"{sum(i.box is not None for i in v)} of {len(v)} marked on the photo", clues.items)
 
     def ask_triage():
         answer = triage(image, clues, s.decider)

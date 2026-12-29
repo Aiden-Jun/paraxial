@@ -60,9 +60,16 @@ def photo(tmp_path):
 def test_every_step_starts_and_ends(photo):
     events = []
     result = run(photo(), services(), events.append)
-    assert [e.step for e in events[::2]] == ["metadata", "text", "scene", "triage", "places", "checks", "ranking"]
+    assert [e.step for e in events[::2]] == ["metadata", "text", "scene", "locate", "triage", "places", "checks", "ranking"]
     assert {e.status for e in events[1::2]} == {"done"} and result.failed_steps == []
     assert result.answer.level == "city"
+
+
+def test_sign_positions_arrive_when_signs_are_read(photo):
+    events = []
+    result = run(photo(), services(), events.append)
+    assert [(e.step, e.status) for e in events if e.lines] == [("text", "done")]
+    assert next(e.lines for e in events if e.lines) == result.clues.lines
 
 
 def test_map_outage_still_answers_with_less_confidence(photo):

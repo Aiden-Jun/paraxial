@@ -96,7 +96,7 @@ def test_offline_setting_gives_no_tiles():
     assert client(offline=True).get("/api/status").json()["tile_url"] is None
 
 
-@pytest.mark.parametrize("path", ["/", "/app.js", "/style.css", "/logos/logo.svg", "/vendor/leaflet/leaflet.js"])
+@pytest.mark.parametrize("path", ["/", "/app.js", "/motion.js", "/style.css", "/vendor/leaflet/leaflet.js"])
 def test_page_files_load(path):
     assert client().get(path).status_code == 200
 
@@ -104,3 +104,10 @@ def test_page_files_load(path):
 def test_source_files_and_other_hosts_are_refused():
     assert client().get("/server.py").status_code == 404
     assert client().get("/", headers={"host": "evil.example"}).status_code == 400
+
+
+def test_only_named_network_addresses_are_allowed():
+    c = TestClient(create_app(load(), lambda *a, **k: result("x"), lambda s: [], hosts=["10.0.0.12"]))
+    assert c.get("/", headers={"host": "10.0.0.12:8321"}).status_code == 200
+    assert c.get("/", headers={"host": "evil.example"}).status_code == 400
+    assert client().get("/", headers={"host": "10.0.0.12:8321"}).status_code == 400

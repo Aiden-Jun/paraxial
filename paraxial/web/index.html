@@ -4,70 +4,91 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>paraxial</title>
-  <link rel="icon" type="image/svg+xml" href="/logos/logo.svg">
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-  <header>
-    <a class="brand" href="/"><img src="/logos/logo.svg" alt=""><span>paraxial</span></a>
-    <label class="switch"><input type="checkbox" id="offline"> Offline, no map</label>
-  </header>
+<body data-state="start">
+  <label class="switch"><input type="checkbox" id="offline"> Stay offline</label>
 
-  <main>
-    <section id="setup" class="notice" hidden>
-      <strong id="setup-title"></strong>
-      <p id="setup-text"></p>
-      <pre id="setup-commands" hidden></pre>
-    </section>
-
-    <label id="drop" class="drop">
-      <input type="file" id="file" accept="image/*,.heic,.heif">
-      <strong>Choose a photo or drop it here</strong>
-      <span>JPG, PNG, WebP or HEIC, up to 40 MB. The photo stays on this Mac.</span>
-    </label>
-    <p id="error" class="notice" role="alert" hidden></p>
-
-    <div id="work" hidden>
-      <div class="pair">
-        <img id="photo" alt="Your photo">
-        <div id="map-box">
+  <main id="folder">
+    <!-- Right side: the report -->
+    <div id="back">
+      <a class="name" href="/">paraxial</a>
+      <div id="sheet">
+        <div id="where">
           <div id="map"></div>
-          <p id="map-note">The map appears when a location is found.</p>
+          <canvas id="globe" aria-hidden="true"></canvas>
+        </div>
+        <p id="status" aria-live="polite"></p>
+
+        <section id="answer">
+          <p id="stamp"></p>
+          <h1 id="place" tabindex="-1"></h1>
+          <p id="precision"></p>
+          <p id="sources"></p>
+          <p id="gaps" class="notice" hidden></p>
+        </section>
+
+        <div id="tabs" role="tablist" aria-label="Case file">
+          <button type="button" role="tab" id="tab-evidence" aria-controls="evidence">Evidence</button>
+          <button type="button" role="tab" id="tab-others" aria-controls="others">Possible places</button>
+          <button type="button" role="tab" id="tab-how" aria-controls="how">Steps</button>
+        </div>
+        <section id="evidence" class="page" role="tabpanel" aria-labelledby="tab-evidence">
+          <h2>For</h2>
+          <ul id="for"></ul>
+          <h2>Against</h2>
+          <ul id="against"></ul>
+          <details id="unchecked"><summary>Couldn't be checked</summary><ul id="unknown"></ul></details>
+        </section>
+        <section id="others" class="page" role="tabpanel" aria-labelledby="tab-others">
+          <p>Choose a place to see its evidence.</p>
+          <div id="places"></div>
+        </section>
+        <section id="how" class="page" role="tabpanel" aria-labelledby="tab-how"><ol id="steps"></ol></section>
+        <button id="again" class="button" type="button">Try another photo</button>
+      </div>
+    </div>
+
+    <!-- Left side: the photo inside, the cover outside -->
+    <div id="leaf">
+      <div class="inside">
+        <div id="stage">
+          <div id="frame">
+            <img id="photo" alt="Your photo">
+            <canvas id="dots" aria-hidden="true"></canvas>
+            <div id="signs" aria-hidden="true"></div>
+            <svg class="clip" viewBox="0 0 30 80" aria-hidden="true"><path d="M8 22v40a7 7 0 0 0 14 0V14a10 10 0 0 0-20 0v46"/></svg>
+          </div>
         </div>
       </div>
-
-      <section id="answer" aria-live="polite" hidden>
-        <h1 id="place"></h1>
-        <p id="precision"></p>
-        <dl>
-          <div><dt>From the image alone</dt><dd id="visual"></dd></div>
-          <div><dt>Location in the metadata</dt><dd id="metadata"></dd></div>
-        </dl>
-        <p id="gaps" class="quiet" hidden></p>
-      </section>
-
-      <section id="details" hidden>
-        <h2>Possible places</h2>
-        <div id="places" role="group" aria-label="Possible places"></div>
-        <div class="pair text">
-          <div><h3>Evidence for</h3><ul id="for"></ul></div>
-          <div><h3>Evidence against</h3><ul id="against"></ul></div>
-        </div>
-        <details><summary>Couldn't be checked</summary><ul id="unknown"></ul></details>
-      </section>
-
-      <section>
-        <h2>Steps</h2>
-        <ol id="steps"></ol>
-      </section>
-      <button id="again" type="button" hidden>Try another photo</button>
+      <div class="cover">
+        <label id="drop" for="file"><canvas id="big-globe"></canvas><span class="hidden-text">Choose a photo</span></label>
+        <section id="intro">
+          <div id="setup" class="notice" hidden>
+            <strong id="setup-title"></strong>
+            <p id="setup-text"></p>
+            <pre id="setup-commands" hidden></pre>
+          </div>
+          <p id="error" class="notice" role="alert" hidden></p>
+          <h1>Find where a photo was taken</h1>
+          <p>Paraxial reads the signs, streets and scenery, then checks them against the map.</p>
+          <input type="file" id="file" class="hidden-text" accept="image/*,.heic,.heif">
+          <label for="file" class="button">Choose a photo</label>
+          <p class="quiet">Or drop one on the folder. JPG, PNG, WebP or HEIC, up to 40 MB. Photos stay on the Mac running paraxial.</p>
+        </section>
+      </div>
     </div>
   </main>
 
-  <footer>Place names: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).
+  <svg id="string" aria-hidden="true"><path/><circle r="6"/><circle r="6"/></svg>
+
+  <footer>Place names and globe: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).
     Map data: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</footer>
+
   <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/motion.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

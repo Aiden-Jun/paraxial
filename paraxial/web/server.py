@@ -8,7 +8,7 @@ import tempfile
 import threading
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, UploadFile
@@ -58,7 +58,7 @@ class Job:
 
 
 def create_app(settings: Settings | None = None, analyze: Callable | None = None,
-               missing: Callable = missing_models) -> FastAPI:
+               missing: Callable = missing_models, hosts: Iterable[str] = ()) -> FastAPI:
     settings = settings or load()
     jobs: OrderedDict[str, Job] = OrderedDict()
     waiting: queue.Queue[Job] = queue.Queue()
@@ -87,7 +87,7 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
 
     threading.Thread(target=work, daemon=True).start()
     app = FastAPI(title="paraxial", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", *hosts])
 
     @app.get("/api/status")
     def status():
@@ -144,12 +144,11 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
     def page():
         return FileResponse(HERE / "index.html")
 
-    for folder in ("vendor", "logos"):
-        app.mount(f"/{folder}", StaticFiles(directory=HERE / folder))
+    app.mount("/vendor", StaticFiles(directory=HERE / "vendor"))
 
     @app.get("/{name}")
     def asset(name: str):
-        if name not in ("app.js", "style.css"):
+        if name not in ("app.js", "motion.js", "style.css"):
             raise HTTPException(404)
         return FileResponse(HERE / name)
 

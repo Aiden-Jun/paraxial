@@ -27,6 +27,7 @@ class SceneItem(BaseModel):
     kind: Literal["landmark", "business", "road", "building"]
     name: str
     seen: str
+    box: tuple[float, float, float, float] | None = None  # like TextLine.box, when it could be located
 
 
 class Clues(BaseModel):
