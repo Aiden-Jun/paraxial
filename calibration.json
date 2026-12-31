@@ -23,8 +23,8 @@
   },
   "held_out": {
     "calibrated": {
-      "brier": 0.2324,
-      "log_loss": 0.663
+      "brier": 0.2286,
+      "log_loss": 0.649
     },
     "raw score": {
       "brier": 0.2803,
@@ -37,7 +37,7 @@
   },
   "calibrated_versus": {
     "raw score": "better",
-    "base rate": "unclear"
+    "base rate": "better"
   },
   "table": {
     "all": {
@@ -53,6 +53,16 @@
         "slope": 0.6728462661122089,
         "intercept": -0.5661669578218504
       }
+    },
+    "few": {
+      "street": [
+        1,
+        4
+      ],
+      "city": [
+        3,
+        12
+      ]
     }
   }
 }

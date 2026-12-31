@@ -71,7 +71,8 @@ The web app accepts JPG, PNG, WebP and HEIC photos up to 40 MB and analyzes one 
 Match strength (strong, moderate or weak) is calibrated on 81 answers to Wikimedia Commons photos, 41 of them right. Treat it as a rough guide:
 
 - Answers were right for 1 of 4 streets, 3 of 12 cities, 12 of 17 regions and 25 of 48 countries.
-- On places it had not seen, strong answers (5 of 8 right) did no better than moderate ones (17 of 26). Weak ones were right 19 of 47 times.
+- Too few street and city answers were tested, so they are never called strong. The app shows their own result instead.
+- On places it had not seen, strong answers were right 4 of 4 times, moderate 18 of 30 and weak 19 of 47. The street and city limit was chosen after seeing these photos, so expect somewhat worse.
 - Changing the models, weights or thresholds turns the calibration off until you measure again with `evals/fit.py`.
 
 ## Configuration

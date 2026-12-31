@@ -92,7 +92,8 @@ def test_a_damaged_calibration_is_ignored(tmp_path, text):
 
 
 @pytest.mark.parametrize("table", [{}, {"all": {"slope": "x", "intercept": 0}, "levels": {}},
-                                   {"all": {"slope": math.nan, "intercept": 0}, "levels": {}}])
+                                   {"all": {"slope": math.nan, "intercept": 0}, "levels": {}, "few": {}},
+                                   {"all": {"slope": 1, "intercept": 0}, "levels": {}, "few": {"city": [5, 3]}}])
 def test_a_damaged_table_is_ignored(tmp_path, table):
     save(tmp_path / "c.json", table=table)
     assert load_table(load(), tmp_path / "c.json") is None
@@ -183,3 +184,14 @@ def test_script_refuses_too_little_data(tmp_path, capsys, rows, places, extra):
 def test_script_runs_as_a_module():
     done = subprocess.run([sys.executable, "-m", "evals.fit", "--help"], capture_output=True, text=True)
     assert done.returncode == 0
+
+
+def test_a_precision_with_few_photos_is_never_strong_and_says_so():
+    rows = [("country", 1.0, True)] * 40 + [("city", 1.0, i < 3) for i in range(12)]
+    table = fit(rows)
+    assert table["few"] == {"street": [0, 0], "city": [3, 12], "region": [0, 0]}
+    city, country = (Answer(level=l, label="x", chance=apply(l, 1.0, table), calibrated=True, few=table["few"].get(l))
+                     for l in ("city", "country"))
+    assert city.strength == "moderate" and country.strength == "strong"
+    assert city.caution == "3 of 12 city answers were right in testing, too few to be sure."
+    assert "No street answers were tested" in Answer(level="street", label="x", chance=.5, calibrated=True, few=(0, 0)).caution

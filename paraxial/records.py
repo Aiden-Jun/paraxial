@@ -92,6 +92,7 @@ class Answer(BaseModel):
     confidence: float = 0.0
     chance: float | None = None  # estimated chance of being right, from testing on photos with known locations
     calibrated: bool = False  # the chance was tested on answers made this way
+    few: tuple[int, int] | None = None  # right and tested, when too few answers this precise were tested
     ranked: list[Ranked] = []
 
     @computed_field
@@ -111,6 +112,10 @@ class Answer(BaseModel):
             return "There isn't enough evidence to name a place."
         if not self.calibrated or self.chance is None:
             return "Match strength isn't calibrated yet, so don't read it as odds."
+        if self.few:
+            right, tested = self.few
+            return (f"{right} of {tested} {self.level} answers were right in testing, too few to be sure." if tested
+                    else f"No {self.level} answers were tested, so don't read the match strength as odds.")
         tenths = round(self.chance * 10)
         share = "More than 9 in 10" if tenths > 9 else "Fewer than 1 in 10" if tenths < 1 else f"About {tenths} in 10"
         return f"{share} answers like this were right in testing."

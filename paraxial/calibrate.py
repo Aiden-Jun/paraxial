@@ -2,6 +2,7 @@
 
 The test set is small, so there are few numbers to learn and each is pulled towards "no effect":
 one intercept and one slope for everything, plus an offset for each precision with enough photos.
+A precision with too few photos borrows the fit for all of them, so it is never called strong.
 """
 
 import hashlib
@@ -13,11 +14,13 @@ from pathlib import Path
 import numpy as np
 
 from .config import ROOT, Settings
+from .records import STRONG
 
 log = logging.getLogger(__name__)
 FILE = ROOT / "calibration.json"
 MIN_ROWS = 30  # fewer than this can't be calibrated at all
 MIN_LEVEL_ROWS = 15  # a precision with fewer uses the fit for all of them
+LEVELS = ("street", "city", "region", "country")
 LOW, HIGH = 0.02, 0.98  # a small test can't show that anything is surer than this
 # How far each number is expected to stray from zero.
 SPREAD_INTERCEPT, SPREAD_SLOPE, SPREAD_LEVEL = 2.5, 1.0, 0.75
@@ -65,6 +68,8 @@ def fit(rows: list[Row]) -> dict:
     pooled = np.column_stack([_logit(np.array([r[1] for r in rows])), np.ones(len(rows))])
     slope, intercept = _fit(pooled, y, [SPREAD_SLOPE, SPREAD_INTERCEPT])
     table = {"all": {"slope": float(slope), "intercept": float(intercept)}, "levels": {}}
+    table["few"] = {l: [sum(r[2] for r in rows if r[0] == l), levels.count(l)]  # right, tested
+                    for l in LEVELS if levels.count(l) < MIN_LEVEL_ROWS}
     enough = [l for l in sorted(set(levels)) if levels.count(l) >= MIN_LEVEL_ROWS]
     if enough:
         marks = np.array([[float(l == e) for e in enough] for l in levels])
@@ -79,7 +84,8 @@ def apply(level: str, confidence: float, table: dict | None) -> float | None:
         return None
     line = table["levels"].get(level, table["all"])
     z = line["slope"] * float(_logit(confidence)) + line["intercept"]
-    return min(HIGH, max(LOW, 1 / (1 + math.exp(-z))))
+    top = STRONG - 0.01 if level in table.get("few", {}) else HIGH
+    return min(top, max(LOW, 1 / (1 + math.exp(-z))))
 
 
 def setup(settings: Settings) -> str:
@@ -100,6 +106,8 @@ def load_table(settings: Settings, path: Path = FILE) -> dict | None:
         lines = [saved["table"]["all"], *saved["table"]["levels"].values()]
         if not all(math.isfinite(line["slope"]) and math.isfinite(line["intercept"]) for line in lines):
             raise ValueError("The numbers aren't usable")
+        if not all(0 <= right <= n for right, n in saved["table"]["few"].values()):
+            raise ValueError("The counts aren't usable")
         return saved["table"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         log.exception("Could not read %s, so match strength is uncalibrated", path.name)

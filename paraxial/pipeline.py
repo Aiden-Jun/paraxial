@@ -190,6 +190,7 @@ def run(path: Path, services: Services, on_event: Callable[[Event], None] = lamb
         # Testing used runs where every step worked, so the penalty comes after, and lowers the chance in full.
         chance = apply(a.level, a.confidence, s.calibration)
         a.chance = None if chance is None else chance * penalty
+        a.few = (s.calibration or {}).get("few", {}).get(a.level)
         a.confidence *= penalty
     # Only answers from the image alone, with the map and every step working, were tested.
     visual.calibrated = visual.chance is not None and osm is not None and not failed
