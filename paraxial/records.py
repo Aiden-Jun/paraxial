@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field
 
 Level = Literal["street", "city", "region", "country", "unknown"]
+STRONG, MODERATE = 0.8, 0.5  # chances of being right, once calibrated
 Trust = Literal["none", "consistent", "conflicts", "cant_tell"]
 
 
@@ -89,14 +90,30 @@ class Answer(BaseModel):
     lon: float | None = None
     radius_km: float | None = None
     confidence: float = 0.0
-    calibrated: bool = False
+    chance: float | None = None  # estimated chance of being right, from testing on photos with known locations
+    calibrated: bool = False  # the chance was tested on answers made this way
     ranked: list[Ranked] = []
 
     @computed_field
     @property
     def strength(self) -> Literal["strong", "moderate", "weak"]:
         """Words, because an uncalibrated score is not a chance of being right."""
+        if self.chance is not None:
+            return "strong" if self.chance >= STRONG else "moderate" if self.chance >= MODERATE else "weak"
         return "strong" if self.confidence >= 0.75 else "moderate" if self.confidence >= 0.5 else "weak"
+
+
+    @computed_field
+    @property
+    def caution(self) -> str:
+        """What the strength means, no more exactly than a small test can show."""
+        if self.level == "unknown":
+            return "There isn't enough evidence to name a place."
+        if not self.calibrated or self.chance is None:
+            return "Match strength isn't calibrated yet, so don't read it as odds."
+        tenths = round(self.chance * 10)
+        share = "More than 9 in 10" if tenths > 9 else "Fewer than 1 in 10" if tenths < 1 else f"About {tenths} in 10"
+        return f"{share} answers like this were right in testing."
 
 
 class Result(BaseModel):

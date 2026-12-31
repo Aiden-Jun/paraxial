@@ -20,16 +20,19 @@ from ..clients.ollama import OllamaDown, missing_models
 from ..clues.metadata import UnreadablePhoto, open_photo
 from ..config import Settings, load
 from ..pipeline import build_services, run
+from .gallery import Gallery
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
 MAX_BYTES = 40 * 1024 * 1024
 KEEP = 20
+FRESH = {"Cache-Control": "no-cache"}  # browsers must check for a newer page before using a saved one
 
 
 class Job:
-    def __init__(self, folder: tempfile.TemporaryDirectory, path: Path, preview: bytes, offline: bool):
+    def __init__(self, folder: tempfile.TemporaryDirectory, path: Path, preview: bytes, offline: bool, id: str, name: str):
         self.folder, self.path, self.preview, self.offline = folder, path, preview, offline
+        self.id, self.name = id, name
         self.events: list[tuple[str, str]] = []
         self.finished = False
         self.changed = threading.Condition()
@@ -62,6 +65,7 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
     settings = settings or load()
     jobs: OrderedDict[str, Job] = OrderedDict()
     waiting: queue.Queue[Job] = queue.Queue()
+    gallery = Gallery(settings.data_dir / "gallery")
 
     if analyze is None:
         services = None
@@ -76,7 +80,12 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
             job = waiting.get()
             try:
                 result = analyze(job.path, lambda e: job.add("progress", e.model_dump_json()), job.offline)
-                job.add("result", result.model_dump_json(), last=True)
+                done = ("result", result.model_dump_json())
+                try:
+                    gallery.add(job.id, job.name, job.preview, [e for e in job.events if e[0] == "progress"] + [done], result)
+                except Exception:  # a full disk must not hide the answer
+                    log.exception("Could not save the result to the gallery")
+                job.add(*done, last=True)
             except Exception as error:
                 log.exception("Analysis failed")
                 known = isinstance(error, (OllamaDown, UnreadablePhoto))
@@ -117,7 +126,8 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
         image.thumbnail((1600, 1600))
         preview = io.BytesIO()
         image.save(preview, "JPEG", quality=85)
-        job, job_id = Job(folder, path, preview.getvalue(), offline or settings.offline), uuid.uuid4().hex
+        job_id = uuid.uuid4().hex
+        job = Job(folder, path, preview.getvalue(), offline or settings.offline, job_id, (photo.filename or "Photo")[:255])
         if not waiting.empty() or any(not j.finished for j in list(jobs.values())):
             job.add("queued", "{}")
         jobs[job_id] = job
@@ -126,23 +136,41 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
         waiting.put(job)
         return {"id": job_id}
 
-    def find(job_id: str) -> Job:
-        if job_id not in jobs:
-            raise HTTPException(404, "This result is no longer available. Add the photo again.")
-        return jobs[job_id]
+    def gone() -> HTTPException:
+        return HTTPException(404, "This result is no longer available. Add the photo again.")
+
+    @app.get("/api/gallery")
+    def saved():
+        return Response(json.dumps(gallery.newest_first()), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/photos/{job_id}", status_code=204)
+    def remove(job_id: str):
+        if not gallery.remove(job_id):
+            raise gone()
+        jobs.pop(job_id, None)
 
     @app.get("/api/photos/{job_id}/events")
     def events(job_id: str):
-        return StreamingResponse(find(job_id).stream(), media_type="text/event-stream",
+        if job := jobs.get(job_id):
+            stream = job.stream()
+        elif job_id in gallery.items:
+            stream = (f"event: {kind}\ndata: {data}\n\n" for kind, data in gallery.events(job_id))
+        else:
+            raise gone()
+        return StreamingResponse(stream, media_type="text/event-stream",
                                  headers={"Cache-Control": "no-store"})
 
     @app.get("/api/photos/{job_id}/image")
-    def preview(job_id: str):
-        return Response(find(job_id).preview, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    def preview(job_id: str, small: bool = False):
+        job = jobs.get(job_id)
+        if job_id not in gallery.items and not job:
+            raise gone()
+        photo = gallery.photo(job_id, small) if job_id in gallery.items else job.preview
+        return Response(photo, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/")
     def page():
-        return FileResponse(HERE / "index.html")
+        return FileResponse(HERE / "index.html", headers=FRESH)
 
     app.mount("/vendor", StaticFiles(directory=HERE / "vendor"))
 
@@ -150,6 +178,6 @@ def create_app(settings: Settings | None = None, analyze: Callable | None = None
     def asset(name: str):
         if name not in ("app.js", "motion.js", "style.css"):
             raise HTTPException(404)
-        return FileResponse(HERE / name)
+        return FileResponse(HERE / name, headers=FRESH)
 
     return app

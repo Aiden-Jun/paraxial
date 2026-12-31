@@ -15,8 +15,9 @@
 
 Paraxial reads the signs, landmarks and road details in a photo and uses them to suggest places it could be. It then checks each place against OpenStreetMap and names the best match, or says the location is unknown.
 
-- Reads signs with Apple Vision and detects their language.
-- Suggests places with GeoCLIP, a local vision model and the photo's GPS data.
+- Reads signs with RapidOCR and detects their language. It covers Latin, Chinese, Japanese, Korean, Cyrillic, Greek, Arabic, Thai and several Indian scripts.
+- Suggests places with GeoCLIP, a local vision model, place names on signs and the photo's GPS data.
+- Narrows down the country from prices, phone codes, web addresses, postcodes, shop brands and scripts on signs.
 - Matches shop and street names within 2 km of each suggested place.
 - Points to the evidence for and against each place in the photo.
 - Compares the photo's GPS location with what the image shows.
@@ -49,7 +50,9 @@ git clone https://github.com/Aiden-Jun/paraxial.git && cd paraxial && uv sync
    uv run python -m paraxial.web
    ```
 
-The first photo also downloads GeoCLIP (about 1.6 GB), even in offline mode.
+The first photo also downloads GeoCLIP (about 1.6 GB), even in offline mode. The first sign that needs them downloads models for more scripts (85 MB) to `data/text`, but not in offline mode.
+
+To recognize shop brands, run `uv run python -m paraxial.clients.brands` once. It downloads the [Name Suggestion Index](https://github.com/osmlab/name-suggestion-index) (12 MB, BSD-3-Clause).
 
 ## Usage
 
@@ -63,9 +66,13 @@ Run these from the project folder with Ollama open.
 | `uv run python -m paraxial photo.jpg --offline` | Skip OpenStreetMap lookups. |
 | `uv run python -m paraxial photo.jpg --json` | Print the full result, including evidence, as JSON. |
 
-The web app accepts JPG, PNG, WebP and HEIC photos up to 40 MB and analyzes one at a time. It keeps results in memory, so stopping it ends any analysis in progress and discards finished results.
+The web app accepts JPG, PNG, WebP and HEIC photos up to 40 MB and analyzes one at a time. Finished results are saved to a gallery, which you can open from the top bar. Stopping the app ends any analysis in progress.
 
-Match strength (strong, moderate or weak) is not calibrated. Do not read it as the chance that an answer is right.
+Match strength (strong, moderate or weak) is calibrated on 81 answers to Wikimedia Commons photos, 41 of them right. Treat it as a rough guide:
+
+- Answers were right for 1 of 4 streets, 3 of 12 cities, 12 of 17 regions and 25 of 48 countries.
+- On places it had not seen, strong answers (5 of 8 right) did no better than moderate ones (17 of 26). Weak ones were right 19 of 47 times.
+- Changing the models, weights or thresholds turns the calibration off until you measure again with `evals/fit.py`.
 
 ## Configuration
 
@@ -85,9 +92,10 @@ Edit `config.toml`, then restart paraxial.
 ## Security
 
 > [!WARNING]
-> `--lan` has no password or encryption. Anyone on your network can use the app, and photos sent from other devices can be intercepted. Use it only on a network you trust.
+> `--lan` has no password or encryption. Anyone on your network can use the app, see and delete everything in the gallery, and photos sent from other devices can be intercepted. Use it only on a network you trust.
 
 - Use offline mode for sensitive photos. Otherwise, OpenStreetMap services receive the coordinates of suggested places, including any GPS location in the photo rounded to about 100 m.
+- The gallery keeps a copy of each photo, up to 1600 pixels, with its result in `data/gallery`. Delete results in the app, or delete that folder while paraxial is stopped.
 - Delete `data/osm.sqlite` while paraxial is stopped to clear saved lookups. It records the coordinates that were checked.
 - Keep the default Ollama address. If `OLLAMA_HOST` points to another computer, photos are sent there.
 

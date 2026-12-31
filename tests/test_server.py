@@ -24,6 +24,14 @@ def png(width=20):
     return out.getvalue()
 
 
+@pytest.fixture(autouse=True)
+def folder(tmp_path, monkeypatch):
+    """Keep test results out of the real gallery."""
+    settings = load().model_copy(update={"data_dir": tmp_path})
+    monkeypatch.setitem(globals(), "load", lambda: settings)
+    return tmp_path
+
+
 def client(analyze=None, missing=lambda s: [], **settings):
     return TestClient(create_app(load().model_copy(update=settings), analyze or
                                  (lambda path, on_event, offline: result("x")), missing))
@@ -111,3 +119,55 @@ def test_only_named_network_addresses_are_allowed():
     assert c.get("/", headers={"host": "10.0.0.12:8321"}).status_code == 200
     assert c.get("/", headers={"host": "evil.example"}).status_code == 400
     assert client().get("/", headers={"host": "10.0.0.12:8321"}).status_code == 400
+
+
+@pytest.mark.parametrize("path", ["/", "/app.js", "/motion.js", "/style.css"])
+def test_browsers_check_for_a_newer_page(path):
+    assert client().get(path).headers["cache-control"] == "no-cache"
+
+
+def test_finished_results_survive_a_restart():
+    c = client()
+    id = send(c, png()).json()["id"]
+    before = events(c, id)
+    again = client()
+    [item] = again.get("/api/gallery").json()
+    assert (item["id"], item["name"], item["label"]) == (id, "a.jpg", "x")
+    assert events(again, id)[-1] == before[-1]
+    for size in ("", "?small=true"):
+        assert Image.open(io.BytesIO(again.get(f"/api/photos/{id}/image{size}").content)).size == (20, 10)
+
+
+def test_gallery_is_newest_first_and_skips_damaged_entries(folder):
+    c = client()
+    ids = [send(c, png()).json()["id"] for _ in range(3)]
+    for id in ids:
+        events(c, id)
+    (folder / "gallery" / f"{ids[1]}.json").write_text("{")
+    assert [i["id"] for i in client().get("/api/gallery").json()] == [ids[2], ids[0]]
+
+
+def test_deleting_removes_every_file(folder):
+    c = client()
+    id = send(c, png()).json()["id"]
+    events(c, id)
+    assert c.delete(f"/api/photos/{id}").status_code == 204
+    assert c.get("/api/gallery").json() == [] and list((folder / "gallery").iterdir()) == []
+    assert {c.get(f"/api/photos/{id}/{part}").status_code for part in ("events", "image")} == {404}
+    assert c.delete(f"/api/photos/{id}").status_code == 404
+
+
+def test_failed_analysis_is_not_saved():
+    def boom(*a, **k):
+        raise RuntimeError
+    c = client(boom)
+    events(c, send(c, png()).json()["id"])
+    assert c.get("/api/gallery").json() == []
+
+
+def test_a_result_that_cannot_be_saved_is_still_shown(monkeypatch):
+    def full(*a):
+        raise OSError("disk full")
+    monkeypatch.setattr("paraxial.web.gallery.Gallery.add", full)
+    c = client()
+    assert events(c, send(c, png()).json()["id"])[-1][0] == "result"

@@ -57,3 +57,9 @@ def test_country_facts(gaz):
 
 def test_districts_take_the_big_city_name(gaz):
     assert gaz.nearest(48.871, 2.381).city == "Paris"
+
+
+def test_named_lists_every_place_largest_first(gaz):
+    assert [(s.country, s.main) for s in gaz.named("PARIS")] == [("FR", True), ("US", True)]
+    assert [s.main for s in gaz.named("台北")] == [False] and gaz.named("Nowhereville") == []
+    assert gaz.region_codes("texas") == {"US.TX"} and gaz.country_code("UK") == "GB"

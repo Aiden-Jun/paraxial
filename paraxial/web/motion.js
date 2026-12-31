@@ -1,6 +1,6 @@
 "use strict";
-// Everything that moves: the dotted globe, and the photo drawn in the same dots.
-const MARK = "#0a3cff";
+// The dotted globe.
+const MARK = "#4c90f0";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -20,7 +20,7 @@ function fit(canvas) {
 
 class Globe {
   constructor(canvas) {
-    Object.assign(this, { canvas, lat: 22, lon: 10, points: [], turn: null, request: 0, last: 0, drawn: [] });
+    Object.assign(this, { canvas, lat: 22, lon: 10, points: [], turn: null, request: 0, last: 0 });
     new ResizeObserver(() => { if (!this.request) this.draw(); }).observe(canvas);
   }
 
@@ -73,170 +73,36 @@ class Globe {
       const x = r * Math.sin(lon - turn), f = r * Math.cos(lon - turn);
       return [w / 2 + x * size, h / 2 - (cos * y - sin * f) * size, sin * y + cos * f];
     };
-    this.drawn = [];
-    c.fillStyle = "#0004";
+    const towns = [];
+    c.beginPath();
+    c.arc(w / 2, h / 2, size, 0, 7);
+    c.fillStyle = "#1c2127";
+    c.strokeStyle = "#404854";
+    c.lineWidth = 1;
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#5f6b7c";
     for (const [y, r, lon, level] of TOWNS) {
       const [px, py, depth] = place(y, r, lon);
       if (depth < .02) continue;
       if (!level) c.fillRect(px - .5, py - .5, 1, 1);
-      else this.drawn.push([px, py, cell * (.35 + .65 * level / 9) * (.35 + .65 * depth)]);
+      else towns.push([px, py, cell * (.35 + .65 * level / 9) * (.35 + .65 * depth)]);
     }
-    c.fillStyle = "#000";
+    c.fillStyle = "#c5cbd3";
     c.beginPath();
-    for (const [x, y, r] of this.drawn) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }
+    for (const [x, y, r] of towns) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }
     c.fill();
     for (const { lat, lon, main } of this.points) {
       const a = lat * Math.PI / 180, [x, y, depth] = place(Math.sin(a), Math.cos(a), lon * Math.PI / 180);
       if (depth < 0) continue;
       c.beginPath();
-      c.arc(x, y, main ? 8 : 5, 0, 7);
-      c.fillStyle = main ? MARK : "#fff";
+      c.arc(x, y, main ? 7 : 4, 0, 7);
+      c.fillStyle = main ? MARK : "#1c2127";
       c.strokeStyle = main ? "#fff" : MARK;
-      c.lineWidth = 3;
+      c.lineWidth = 2;
       c.fill();
       c.stroke();
     }
-  }
-
-  // Where each dot is, measured from the middle, so the photo can be built from them.
-  dots() {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    return this.drawn.map(([x, y, r]) => [x - w / 2, y - h / 2, r]);
-  }
-}
-
-// The photo as halftone dots, with a lens that roams over it in full color.
-class Halftone {
-  constructor(canvas, photo, onVisit) {
-    Object.assign(this, { canvas, photo, onVisit, signs: [], from: [], request: 0, opening: 0, visited: -1 });
-    this.x = this.y = .5;
-    this.resize = new ResizeObserver(() => this.build());
-  }
-
-  // The dots wait for the folder to open before they move.
-  start(from, wait = 0) {
-    this.from = from;
-    this.began = performance.now() + wait;
-    this.canvas.hidden = still.matches;
-    if (still.matches) return;
-    this.build();
-    this.resize.observe(this.canvas);
-    this.request = requestAnimationFrame((t) => this.tick(t));
-  }
-
-  // Signs as fractions of the photo: { x, y, w, h } measured from the top left.
-  visit(signs) { this.signs = [...signs].reverse(); this.count = signs.length; this.visited = -1; this.signsAt = performance.now(); }
-
-  // Open the lens until the whole photo shows.
-  open() {
-    if (this.canvas.hidden || this.opening) return;
-    this.opening = performance.now();
-    setTimeout(() => this.stop(), 1000); // also ends it when the tab is in the background
-  }
-
-  stop() {
-    cancelAnimationFrame(this.request);
-    this.resize.disconnect();
-    this.canvas.hidden = true;
-  }
-
-  build() {
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-    if (!w || !h) return;
-    const cell = clamp(w / 95, 4.5, 10), cols = Math.round(w / cell), rows = Math.round(h / cell);
-    const small = Object.assign(document.createElement("canvas"), { width: cols, height: rows });
-    const s = small.getContext("2d", { willReadFrequently: true });
-    s.imageSmoothingQuality = "high";
-    s.drawImage(this.photo, 0, 0, cols, rows);
-    const px = s.getImageData(0, 0, cols, rows).data;
-    const light = Array.from({ length: cols * rows }, (_, i) => .3 * px[4 * i] + .59 * px[4 * i + 1] + .11 * px[4 * i + 2]);
-    const sorted = [...light].sort((a, b) => a - b);
-    const low = sorted[Math.floor(sorted.length * .04)], high = sorted[Math.floor(sorted.length * .96)];
-    this.cells = light.map((v, i) => {
-      const x = (i % cols + .5) * w / cols, y = (Math.floor(i / cols) + .5) * h / rows;
-      const dark = 1 - clamp((v - low) / (high - low || 1), 0, 1);
-      const [fx, fy, fr] = this.from.length ? this.from[(i * 7919) % this.from.length] : [0, 0, 0];
-      return { x, y, r: w / cols * .68 * dark ** .7, fx: w / 2 + fx, fy: h / 2 + fy, fr, wait: Math.hypot(x / w - .5, y / h - .5) * 500 };
-    });
-    // The settled dots never change, so draw them once.
-    this.settled = document.createElement("canvas");
-    this.settled.width = w * 2;
-    this.settled.height = h * 2;
-    const c = this.settled.getContext("2d");
-    c.scale(2, 2);
-    c.fillStyle = "#fff";
-    c.fillRect(0, 0, w, h);
-    this.dots(c, this.cells);
-  }
-
-  dots(c, cells) {
-    c.fillStyle = "#000";
-    c.beginPath();
-    for (const { x, y, r } of cells) if (r > .2) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }
-    c.fill();
-  }
-
-  tick(now) {
-    this.request = requestAnimationFrame((t) => this.tick(t));
-    if (!this.cells) return;
-    const age = now - this.began, flight = 1500;
-    if (age >= flight && !this.opening && now - (this.last || 0) < 30) return;
-    const step = Math.min(now - (this.last || now), 60);
-    this.last = now;
-    const [c, w, h] = fit(this.canvas);
-    c.fillStyle = "#fff";
-    c.fillRect(0, 0, w, h);
-    if (age < flight) {
-      this.dots(c, this.cells.map((d) => {
-        const e = ease(clamp((age - d.wait) / 1100, 0, 1));
-        return { x: d.fx + (d.x - d.fx) * e, y: d.fy + (d.y - d.fy) * e, r: d.fr + (d.r - d.fr) * e };
-      }));
-      if (!this.opening) return;
-    } else {
-      c.drawImage(this.settled, 0, 0, w, h);
-    }
-    this.lens(c, w, h, now, step);
-  }
-
-  lens(c, w, h, now, step) {
-    // Drift until there are signs to read, then go from one to the next.
-    let tx = .5 + .34 * Math.sin(now / 1900), ty = .5 + .3 * Math.sin(now / 1300), size = .17 * Math.min(w, h);
-    if (this.signs.length) {
-      const n = Math.floor(Math.max(0, now - this.signsAt) / 1700) % this.signs.length, sign = this.signs[n];
-      [tx, ty] = [sign.x + sign.w / 2, sign.y + sign.h / 2];
-      size = clamp(Math.hypot(sign.w * w, sign.h * h) * .62, size * .75, size * 1.7);
-      if (n !== this.visited && !this.opening) { this.visited = n; this.onVisit(this.count - 1 - n); }
-    }
-    const pull = 1 - Math.exp(-step / 190);
-    this.x += (tx - this.x) * pull;
-    this.y += (ty - this.y) * pull;
-    this.size = (this.size || 0) + (size - (this.size || 0)) * pull;
-    const x = this.x * w, y = this.y * h;
-    let r = this.size;
-    if (this.opening) r += (Math.hypot(w, h) - r) * ease(clamp((now - this.opening) / 900, 0, 1));
-    // Dots near the edge are pushed aside by the lens.
-    const reach = r * 1.4;
-    c.fillStyle = "#fff";
-    c.beginPath();
-    c.arc(x, y, reach, 0, 7);
-    c.fill();
-    if (!this.opening) {
-      this.dots(c, this.cells.flatMap((d) => {
-        const away = Math.hypot(d.x - x, d.y - y);
-        if (away > reach || away < r * .55) return [];
-        const k = (r + (away - r * .55) / (reach - r * .55) * (reach - r)) / away;
-        return [{ x: x + (d.x - x) * k, y: y + (d.y - y) * k, r: d.r * .8 }];
-      }));
-    }
-    c.save();
-    c.beginPath();
-    c.arc(x, y, r, 0, 7);
-    c.clip();
-    c.drawImage(this.photo, 0, 0, w, h);
-    c.restore();
-    c.lineWidth = 3;
-    c.strokeStyle = "#000";
-    c.stroke();
   }
 }
 

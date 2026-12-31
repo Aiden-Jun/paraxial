@@ -20,7 +20,7 @@ def main() -> int:
             print("Download these models first:\n" + "\n".join(needed), file=sys.stderr)
             return 1
         result = run(args.photo, build_services(settings), offline=args.offline or None, on_event=lambda e: (
-            e.status != "started" and print(f"{e.step}: {e.status}. {e.summary}", file=sys.stderr)))
+            e.status in ("done", "failed") and print(f"{e.step}: {e.status}. {e.summary}", file=sys.stderr)))
     except (OllamaDown, UnreadablePhoto) as error:
         print(error, file=sys.stderr)
         return 1
@@ -28,7 +28,9 @@ def main() -> int:
         print(result.model_dump_json(indent=2))
         return 0
     a = result.answer
-    print(f"{a.label} ({a.level} level, {a.strength} match, uncalibrated)")
+    print(f"{a.label} ({a.level} level, {a.strength} match{'' if a.calibrated else ', uncalibrated'})")
+    if a.calibrated:
+        print(a.caution)
     print(f"From the image alone: {result.visual_only.label} ({result.visual_only.level} level)")
     print(f"Metadata location: {result.metadata_trust.replace('_', ' ')}")
     return 0

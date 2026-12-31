@@ -13,12 +13,12 @@ const TRUST = {
   conflicts: "The location in the photo's metadata conflicts with the image.",
   cant_tell: "The image can't confirm the location in the photo's metadata.",
 };
-const PARTS = { map: "map lookup", geoclip: "GeoCLIP", guesses: "Qwen's place guesses", "clue ratings": "clue ratings" };
-const SOURCES = { geoclip: "GeoCLIP", qwen: "Qwen", metadata: "Photo metadata" };
+const PARTS = { map: "map lookup", geoclip: "GeoCLIP", guesses: "Qwen's place guesses", "clue ratings": "clue ratings", signs: "places named on signs" };
+const SOURCES = { geoclip: "GeoCLIP", qwen: "Qwen", metadata: "Photo metadata", signs: "Signs" };
 
 const bigGlobe = new Globe($("big-globe")), globe = new Globe($("globe"));
 const MAX_TAGS = 8; // labels shown at once; the rest appear when pointed at
-let map = null, tileUrl = null, stream = null, result = null, halftone = null, signs = [], used = [], pinned = null, mapTimer = 0;
+let map = null, tileUrl = null, stream = null, result = null, signs = [], used = [], pinned = null, mapTimer = 0, visit = 0;
 
 function make(tag, text, className) {
   const node = document.createElement(tag);
@@ -55,19 +55,20 @@ async function checkSetup() {
 }
 
 function reset() {
+  visit++;
   stream?.close();
-  halftone?.stop();
   map?.remove();
   globe.stop();
   clearTimeout(mapTimer);
   $("how").hidden = false;
-  stream = halftone = map = result = pinned = null;
+  stream = map = result = pinned = null;
   signs = [];
   used = [];
   $("signs").replaceChildren();
   $("signs").classList.remove("busy");
-  tie(null);
+  join(null);
   $("where").classList.remove("mapped");
+  $("filename").textContent = "";
   $("error").hidden = $("gaps").hidden = true;
   $("status").textContent = "Adding your photo";
   $("steps").replaceChildren(...Object.entries(STEPS).map(([id, [name]]) => {
@@ -80,42 +81,97 @@ function reset() {
 
 function backToStart(message) {
   reset();
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", location.pathname + location.search);
   setState("start");
   if (message) showError(message);
 }
 
 async function start(file) {
   if (!file || document.body.dataset.state === "working") return;
-  const closed = document.body.dataset.state === "start", from = bigGlobe.dots();
   reset();
   setState("working");
   globe.spin();
+  $("filename").textContent = file.name;
+  const here = visit;
   const body = new FormData();
   body.append("photo", file);
   body.append("offline", $("offline").checked);
   try {
     const reply = await fetch("/api/photos", { method: "POST", body });
     const data = await reply.json();
+    if (here !== visit) return; // they went elsewhere; the result will be in the gallery
     if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "This photo couldn't be added.");
-    history.replaceState(null, "", `/#${data.id}`);
-    follow(data.id, from, closed ? 700 : 0);
+    history.replaceState({ name: file.name }, "", `#${data.id}`);
+    follow(data.id);
   } catch (error) {
-    backToStart(error instanceof TypeError ? "Paraxial's server isn't responding. Start it again, then retry." : error.message);
+    if (here === visit) backToStart(error instanceof TypeError ? "Paraxial's server isn't responding. Start it again, then retry." : error.message);
   }
 }
 
-function follow(id, from = [], wait = 0) {
+const names = {}; // file names of saved results
+
+async function showGallery() {
+  reset();
+  setState("gallery");
+  const here = visit;
+  $("saved").replaceChildren();
+  $("gallery-note").textContent = "Loading";
+  try {
+    const reply = await fetch("/api/gallery");
+    if (!reply.ok) throw new Error();
+    const items = await reply.json();
+    if (here !== visit) return;
+    $("saved").replaceChildren(...items.map(card));
+    countSaved();
+    $("gallery-title").focus({ preventScroll: true });
+  } catch {
+    if (here === visit) $("gallery-note").textContent = "The gallery couldn't be loaded. Check that paraxial is running, then reload this page.";
+  }
+}
+
+function countSaved() {
+  const n = $("saved").children.length;
+  $("gallery-note").textContent = n ? `${n} saved ${n === 1 ? "result" : "results"}, newest first` : "Nothing saved yet. Every finished result is kept here.";
+}
+
+function card({ id, name, saved, level, label: place, strength }) {
+  const unknown = level === "unknown", title = unknown ? "Location unknown" : place;
+  const row = make("li"), link = make("a"), image = make("img"), labels = make("p"), foot = make("p", undefined, "foot"), remove = make("button", "Delete");
+  link.href = `#${id}`;
+  names[id] = name;
+  image.src = `/api/photos/${id}/image?small=true`;
+  image.alt = "";
+  image.loading = "lazy";
+  labels.append(make("span", unknown ? "No match" : `${strength[0].toUpperCase()}${strength.slice(1)} match`, "label"));
+  if (!unknown) labels.append(" ", make("span", PRECISION[level], "label"));
+  link.append(image, make("b", title), labels, make("p", name, "file"));
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Delete ${title}, ${name}`);
+  remove.addEventListener("click", async () => {
+    if (!confirm(`Delete this result and its saved photo?\n\n${title}\n${name}\n\nThis can't be undone.`)) return;
+    try {
+      const reply = await fetch(`/api/photos/${id}`, { method: "DELETE" });
+      if (!reply.ok && reply.status !== 404) throw new Error(); // 404: already deleted
+      row.remove();
+      countSaved();
+      $("gallery-title").focus({ preventScroll: true });
+    } catch {
+      $("gallery-note").textContent = "This result couldn't be deleted. Check that paraxial is running, then try again.";
+    }
+  });
+  foot.append(make("span", new Date(saved).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })), remove);
+  row.append(link, foot);
+  return row;
+}
+
+function follow(id) {
   let ended = false;
   const photo = $("photo");
+  photo.hidden = true; // until it has loaded, so there's no broken image
   photo.onload = () => {
     $("frame").style.setProperty("--ratio", photo.naturalWidth / photo.naturalHeight);
-    if (result) return;
-    halftone = new Halftone($("dots"), photo, (n) => { if (!result) light([n]); });
-    if (signs.length) halftone.visit(signs);
-    halftone.start(from, wait);
+    photo.hidden = false;
   };
-  $("dots").hidden = false;
   photo.src = `/api/photos/${id}/image`;
   stream = new EventSource(`/api/photos/${id}/events`);
   const finish = () => { ended = true; stream.close(); };
@@ -130,13 +186,31 @@ function follow(id, from = [], wait = 0) {
   });
 }
 
-function showStep({ step, status, seconds, summary, lines, items }) {
-  if (status === "started") { $("status").textContent = STEPS[step][1]; return; }
-  const [, text, time] = $(`step-${step}`).children;
+function showStep({ step, status, seconds, summary, lines, items, notes = [] }) {
+  const row = $(`step-${step}`), [, text, time] = row.children;
+  if (status === "note") { for (const note of notes) addNote(row, note); return; }
+  if (status === "started") { $("status").textContent = STEPS[step][1]; row.className = "running"; return; }
   text.textContent = status === "failed" ? `Didn't work, so it's carrying on without this. ${summary}` : summary;
   time.textContent = `${seconds.toFixed(1)} s`;
-  $(`step-${step}`).classList.add("finished");
+  row.className = status === "failed" ? "finished failed" : "finished";
   if (lines.length || items.length) showSigns(lines, items);
+}
+
+// What a model said. Older saved results have none.
+function addNote(row, { who, said }) {
+  if (who === "Also in the file, but not used") return; // in a few results saved on Dec 30 2026
+  let talk = row.querySelector(".talk");
+  if (!talk) {
+    talk = make("details", undefined, "talk");
+    talk.open = true;
+    talk.append(make("summary", row.id === "step-metadata" ? "What was read" : "What was said"));
+    row.append(talk);
+  }
+  const note = make("div", undefined, "note"), list = make("ul");
+  list.append(...said.map((line) => make("li", line)));
+  note.append(make("b", who));
+  note.append(list);
+  talk.append(note);
 }
 
 // The same tidying as norm() in verify.py, so evidence finds the sign it came from.
@@ -144,15 +218,16 @@ const tidy = (text) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N
 
 function showSigns(lines, items) {
   const mark = (text, group, language, [x, y, w, h]) => ({ text, group, language, x, y: 1 - y - h, w, h });
+  const shown = signs.length;
+  if (!shown) $("signs").replaceChildren();
   signs.push(...lines.map((l) => mark(l.text, `sign:${tidy(l.text)}`, l.language, l.box)),
     ...items.filter((i) => i.box).map((i) => mark(i.name, `item:${i.name}`, null, i.box)));
-  $("signs").replaceChildren(...signs.map((s, i) => {
+  $("signs").append(...signs.slice(shown).map((s, i) => {
     const node = make("div", undefined, "sign");
     for (const [side, value] of [["left", s.x], ["top", s.y], ["width", s.w], ["height", s.h]]) node.style[side] = `${value * 100}%`;
     node.style.animationDelay = `${i * 60}ms`;
     return node;
   }));
-  halftone?.visit(signs);
 }
 
 // Outline some clues strongly and label them. Evidence for the chosen place keeps its labels.
@@ -171,7 +246,6 @@ function drawTags(indexes, on) {
   for (const old of box.querySelectorAll(".tag, svg")) old.remove();
   if (!W) return;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.innerHTML = '<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0 10 5 0 10z"/></marker>';
   box.append(svg);
   const targets = indexes.map((i) => ({ x: signs[i].x * W, y: signs[i].y * H, w: signs[i].w * W, h: signs[i].h * H }));
   const placed = [];
@@ -184,7 +258,7 @@ function drawTags(indexes, on) {
     const w = tag.offsetWidth, h = tag.offsetHeight, middle = [t.x + t.w / 2, t.y + t.h / 2];
     // Try spots around the clue, nearest first, and keep the one that covers least.
     let best = null;
-    for (const away of [26, 52, 84]) {
+    for (const away of [14, 32, 60]) {
       for (const [dx, dy] of [[0, -1], [1, -1], [-1, -1], [0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0]]) {
         const spot = { w, h, x: middle[0] - w / 2 + dx * (t.w / 2 + w / 2 + away), y: middle[1] - h / 2 + dy * (t.h / 2 + h / 2 + away) };
         spot.x = clamp(spot.x, 4, Math.max(4, W - w - 4));
@@ -201,37 +275,31 @@ function drawTags(indexes, on) {
     const to = [clamp(from[0], t.x, t.x + t.w), clamp(from[1], t.y, t.y + t.h)];
     for (const name of ["halo", "pointer"]) {
       const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-      Object.entries({ x1: from[0], y1: from[1], x2: to[0], y2: to[1], class: `${name}${on.includes(index) ? " on" : ""}` }).forEach(([k, v]) => line.setAttribute(k, v));
-      if (name === "pointer") {
-        line.setAttribute("marker-end", "url(#arrow)");
-        if (against) line.style.stroke = "var(--stamp)";
-      }
+      Object.entries({ x1: from[0], y1: from[1], x2: to[0], y2: to[1], class: `${name}${against ? " no" : ""}${on.includes(index) ? " on" : ""}` }).forEach(([k, v]) => line.setAttribute(k, v));
       svg.append(line);
     }
   });
 }
 
-// Tie a string from a clue in the report to its place in the photo.
-function tie(row, index) {
-  $("string").classList.remove("tied");
+// Draw a line from a clue in the panel to its place in the photo.
+function join(row, index) {
+  $("link").classList.remove("shown");
   if (!row) return;
-  const a = row.querySelector("b").getBoundingClientRect(), b = $("signs").querySelectorAll(".sign")[index].getBoundingClientRect();
-  const sheet = $("sheet").getBoundingClientRect();
-  if (a.bottom < sheet.top || a.top > sheet.bottom) return;
-  const [x1, y1, x2, y2] = [a.left - 11, a.top + a.height / 2, b.left + b.width / 2, b.top + b.height / 2];
-  const [path, ...pins] = $("string").children;
-  path.setAttribute("d", `M${x1} ${y1}Q${(x1 + x2) / 2} ${Math.max(y1, y2) + 40} ${x2} ${y2}`);
-  path.setAttribute("pathLength", 1);
-  [[x1, y1], [x2, y2]].forEach(([x, y], i) => { pins[i].setAttribute("cx", x); pins[i].setAttribute("cy", y); });
-  void $("string").getBoundingClientRect(); // restart the animation
-  $("string").classList.add("tied");
+  const a = row.getBoundingClientRect(), b = $("signs").querySelectorAll(".sign")[index].getBoundingClientRect();
+  const panel = $("panel").getBoundingClientRect(), top = $("tabs").getBoundingClientRect().bottom, y = a.top + a.height / 2;
+  if (y < top || y > panel.bottom) return;
+  const ends = [[a.left, y], [b.right, b.top + b.height / 2]], [path, ...dots] = $("link").children;
+  path.setAttribute("d", `M${ends.join("L")}`);
+  ends.forEach(([cx, cy], i) => { dots[i].setAttribute("cx", cx); dots[i].setAttribute("cy", cy); });
+  $("link").classList.toggle("no", used.some((u) => u.index === index && u.against));
+  $("link").classList.add("shown");
 }
 
 function pointAt(clue) {
-  if (!clue) { light([]); tie(null); return; }
+  if (!clue) { light([]); join(null); return; }
   // "Signs in English" can cover many signs, so outline them without labels.
   light(clue.found, clue.found.length > 2 ? [] : clue.found);
-  tie(clue.body, clue.found[0]);
+  join(clue.body, clue.found[0]);
 }
 
 function showResult(data) {
@@ -240,11 +308,12 @@ function showResult(data) {
   signs = [];
   showSigns(data.clues.lines, data.clues.items);
   setState("done");
-  $("stamp").textContent = unknown ? "Unsolved" : `${answer.strength[0].toUpperCase()}${answer.strength.slice(1)} match`;
+  $("strength").textContent = unknown ? "No match" : `${answer.strength[0].toUpperCase()}${answer.strength.slice(1)} match`;
   $("place").textContent = unknown ? "Location unknown" : answer.label;
-  $("precision").textContent = unknown ? "There isn't enough evidence to name a place."
-    : `${PRECISION[answer.level]}. Match strength isn't calibrated yet, so don't read it as odds.`;
-  const alone = visual.level === "unknown" ? "The image alone isn't enough to name a place."
+  $("precision").textContent = unknown ? "" : PRECISION[answer.level];
+  $("caution").textContent = answer.caution // results saved by older versions don't have it
+    || (unknown ? "There isn't enough evidence to name a place." : "Match strength isn't calibrated yet, so don't read it as odds.");
+  const alone = unknown && visual.level === "unknown" ? "" : visual.level === "unknown" ? "The image alone isn't enough to name a place."
     : visual.label === answer.label ? "" : `The image alone points to ${visual.label}.`;
   $("sources").textContent = `${alone} ${TRUST[data.metadata_trust]}`.trim();
   if (data.failed_steps.length) {
@@ -262,10 +331,8 @@ function showResult(data) {
   $("tab-evidence").hidden = !answer.ranked.length;
   openTab(answer.ranked.length ? "evidence" : "how");
   if (answer.ranked.length) select(0, false);
-  $("sheet").scrollTop = 0;
+  $("panel").scrollTop = 0;
   $("place").focus({ preventScroll: true });
-  halftone?.open();
-  if (!halftone) $("dots").hidden = true;
   showWhere(answer);
 }
 
@@ -277,6 +344,7 @@ function openTab(id, focus) {
     $(tab.getAttribute("aria-controls")).hidden = !open;
     if (open && focus) tab.focus();
   }
+  join(pinned?.body, pinned?.found[0]);
 }
 
 function label({ place }) {
@@ -360,6 +428,7 @@ function showWhere(answer) {
 
 function drawMap(answer, found) {
   map = L.map("map");
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   // Leaflet can't add or measure shapes until the map has a position, so set that first.
   if (!found) map.fitBounds(L.latLngBounds(answer.ranked.map((r) => [r.candidate.lat, r.candidate.lon])), { padding: [30, 30], maxZoom: 6 });
   else if (answer.level === "country" || !answer.radius_km) map.setView([answer.lat, answer.lon], 4);
@@ -367,14 +436,14 @@ function drawMap(answer, found) {
   L.tileLayer(tileUrl, { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
   const blue = MARK;
   for (const { candidate } of answer.ranked) {
-    L.circleMarker([candidate.lat, candidate.lon], { radius: 6, color: blue, weight: 2.5, fillColor: "#fff", fillOpacity: 1 })
+    L.circleMarker([candidate.lat, candidate.lon], { radius: 6, color: blue, weight: 2.5, fillColor: "#1c2127", fillOpacity: 1 })
       .bindTooltip(make("span", label(candidate))).addTo(map);
   }
   if (!found) return;
   if (answer.radius_km && answer.level !== "country") {
     L.circle([answer.lat, answer.lon], { radius: answer.radius_km * 1000, color: blue, weight: 2, fillOpacity: .08, interactive: false }).addTo(map);
   }
-  L.marker([answer.lat, answer.lon], { alt: answer.label, icon: L.divIcon({ className: "pin", iconSize: [20, 20] }) }).addTo(map);
+  L.marker([answer.lat, answer.lon], { alt: answer.label, icon: L.divIcon({ className: "pin", iconSize: [16, 16] }) }).addTo(map);
 }
 
 for (const tab of $("tabs").children) tab.addEventListener("click", () => openTab(tab.getAttribute("aria-controls")));
@@ -385,7 +454,7 @@ $("tabs").addEventListener("keydown", (e) => {
   openTab(tabs.at((tabs.indexOf(e.target) + step) % tabs.length).getAttribute("aria-controls"), true);
 });
 new ResizeObserver(() => { if (result) pointAt(pinned); }).observe($("frame"));
-$("sheet").addEventListener("scroll", () => tie(pinned?.body, pinned?.found[0]));
+$("panel").addEventListener("scroll", () => join(pinned?.body, pinned?.found[0]));
 $("file").addEventListener("change", (e) => { start(e.target.files[0]); e.target.value = ""; });
 $("again").addEventListener("click", () => { backToStart(); $("file").focus(); });
 $("offline").checked = localStorage.getItem("offline") === "true";
@@ -398,8 +467,21 @@ for (const name of ["dragover", "dragleave", "drop"]) {
   });
 }
 
-reset();
-const saved = /^#([0-9a-f]{32})$/.exec(location.hash)?.[1];
-setState(saved ? "working" : "start");
-if (saved) globe.spin();
-checkSetup().then(() => { if (saved) follow(saved); });
+// The address says what to show: a result, the gallery, or the start.
+async function route() {
+  const id = /^#([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if (location.hash === "#gallery") { showGallery(); return; }
+  reset();
+  setState(id ? "working" : "start");
+  if (!id) return;
+  globe.spin();
+  if (names[id]) history.replaceState({ name: names[id] }, ""); // so a reload keeps it
+  $("filename").textContent = history.state?.name || "";
+  $("status").textContent = "Opening the result";
+  const here = visit;
+  await ready;
+  if (here === visit) follow(id);
+}
+const ready = checkSetup();
+addEventListener("hashchange", route);
+route();

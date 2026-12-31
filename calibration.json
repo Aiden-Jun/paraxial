@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-31",
+  "answers": 81,
+  "places": 81,
+  "setup": "09d22932549893c2",
+  "right": {
+    "street": [
+      1,
+      4
+    ],
+    "city": [
+      3,
+      12
+    ],
+    "region": [
+      12,
+      17
+    ],
+    "country": [
+      25,
+      48
+    ]
+  },
+  "held_out": {
+    "calibrated": {
+      "brier": 0.2324,
+      "log_loss": 0.663
+    },
+    "raw score": {
+      "brier": 0.2803,
+      "log_loss": 0.8546
+    },
+    "base rate": {
+      "brier": 0.2612,
+      "log_loss": 0.7157
+    }
+  },
+  "calibrated_versus": {
+    "raw score": "better",
+    "base rate": "unclear"
+  },
+  "table": {
+    "all": {
+      "slope": 0.6414060607072543,
+      "intercept": -0.8474828690284598
+    },
+    "levels": {
+      "country": {
+        "slope": 0.6728462661122089,
+        "intercept": -0.8082210635006563
+      },
+      "region": {
+        "slope": 0.6728462661122089,
+        "intercept": -0.5661669578218504
+      }
+    }
+  }
+}

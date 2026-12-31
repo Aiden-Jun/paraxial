@@ -2,6 +2,7 @@ from types import SimpleNamespace as N
 
 from PIL import Image
 
+import paraxial.propose as module
 from paraxial.propose import propose
 from paraxial.records import Clues, Metadata, Place, Triage
 
@@ -73,3 +74,24 @@ def test_a_failing_source_is_skipped():
 
 def test_nothing_found_is_empty():
     assert run(guesser(), vision("Unknown"))[0] == []
+
+
+def test_a_place_named_on_a_sign_is_suggested(monkeypatch):
+    monkeypatch.setattr(module, "sign_places", lambda *a: [(-33.9, 151.2, .9, "Far")])
+    out, failures = run(guesser((25.1, 121.8, 1.0)), vision())
+    assert [c.sources for c in out] == [{"geoclip": 1}, {"signs": .9}] and failures == []
+
+
+def test_a_failing_sign_lookup_is_skipped(monkeypatch):
+    def boom(*a):
+        raise RuntimeError
+    monkeypatch.setattr(module, "sign_places", boom)
+    out, failures = run(guesser((25.1, 121.8, 1.0)), vision())
+    assert len(out) == 1 and failures == ["signs"]
+
+
+def test_country_hints_narrow_each_other():
+    hint = lambda strength, *codes: N(codes=set(codes), strength=strength)
+    assert module._countries([hint(.3, "TW", "HK"), hint(.8, "TW")]) == {"TW"}
+    assert module._countries([hint(.3, "CN"), hint(.8, "TW")]) == {"TW"}
+    assert module._countries([]) == set()

@@ -11,13 +11,20 @@ data_dir = "data"
 "source.geoclip" = 2.0
 "source.qwen" = 1.0
 "source.metadata" = 1.5
+# A place named on a sign. Less than a map match, because shops are named after far-off cities.
+"source.signs" = 1.5
 business = 3.0
 street = 2.5
 landmark = 2.5
 language = 1.0
-driving = 1.5
+# Low, because a small model judges which side traffic keeps to.
+driving = 0.8
 sun = 0.5
 scene = 0.7
+# A country sign such as a phone code or web address. More than language, less than a map match.
+hint = 2.0
+# How well GeoCLIP thinks the photo fits a place. Not added on top of source.geoclip.
+image = 1.0
 
 # Combined share the agreeing candidates need before that level is claimed.
 [thresholds]

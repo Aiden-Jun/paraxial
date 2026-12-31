@@ -1,6 +1,9 @@
 """Offline place names, from GeoNames (CC BY 4.0)."""
 
+import re
+import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -18,6 +21,21 @@ ALIASES = {
 SECTIONS = {"PPLX", "PPLH", "PPLQ", "PPLW"}  # parts of cities, and abandoned places
 ALTERNATE_NAMES_FROM = 15000  # population; keeps memory use down
 BIG_CITY, BIG_CITY_KM = 1_000_000, 10
+EAST_ASIAN = re.compile("[\u3040-\u9fff\uac00-\ud7af]")  # these names are kept for places of any size
+
+
+class Spot(NamedTuple):
+    lat: float
+    lon: float
+    country: str
+    region: str  # such as US.TX
+    population: int
+    main: bool  # its usual name, rather than another spelling or language
+
+
+def plain(name: str) -> str:
+    """Lower case without accents."""
+    return "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
 
 
 class Gazetteer:
@@ -54,6 +72,8 @@ class Gazetteer:
                 keys = {f[1].casefold(), f[2].casefold()}
                 if population >= ALTERNATE_NAMES_FROM:
                     keys |= {a.casefold() for a in f[3].split(",") if a}
+                elif EAST_ASIAN.search(f[3]):
+                    keys |= {a for a in f[3].split(",") if EAST_ASIAN.search(a)}
                 for key in keys:
                     self.by_name.setdefault(key, []).append(i)
         self.coordinates = np.array(coordinates)
@@ -101,6 +121,20 @@ class Gazetteer:
             return None
         lat, lon = self.coordinates[max(matches, key=lambda i: self.population[i])]
         return float(lat), float(lon)
+
+    def named(self, name: str) -> list[Spot]:
+        """Every place with this name, largest first."""
+        key = name.strip().casefold()
+        spots = [Spot(*map(float, self.coordinates[i]), *self.where[i], self.population[i],
+                      plain(self.names[i]) == plain(key)) for i in self.by_name.get(key, [])]
+        return sorted(spots, key=lambda s: -s.population)
+
+    def region_codes(self, name: str) -> set[str]:
+        """Regions with this name, such as {"US.TX"} for Texas."""
+        return self.region_keys.get(name.strip().casefold(), set())
+
+    def country_code(self, name: str) -> str | None:
+        return self.codes.get(name.strip().casefold())
 
     def languages(self, country_code: str | None) -> set[str]:
         return self.countries.get(country_code or "", ("", "", set()))[2]
